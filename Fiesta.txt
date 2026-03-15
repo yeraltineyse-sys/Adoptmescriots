@@ -1,0 +1,438 @@
+--[[
+    Adopt Me Ultimate Farm Script (Mobile Ready)
+    Özellikler: Auto Egg Farm, Pet Farm, Combat, Hitbox Expander
+    Uyumluluk: Delta Executor (Mobile)
+    Kütüphane: Orion Library
+--]]
+
+-- Orion Library'yi yükle
+local OrionLib = loadstring(game:HttpGet(('https://raw.githubusercontent.com/shlexware/Orion/main/source')))()
+local Window = OrionLib:MakeWindow({
+    Name = "Adopt Me Ultimate Farm (Mobile)",
+    HidePremium = false,
+    SaveConfig = true,
+    ConfigFolder = "AdoptMeDelta",
+    IntroEnabled = false,
+    IntroText = "Adopt Me Script"
+})
+
+-- Değişkenler
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local VirtualUser = game:GetService("VirtualUser")
+
+-- Anti-AFK (Her zaman aktif)
+player.Idled:Connect(function()
+    VirtualUser:Button2Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+    task.wait(1)
+    VirtualUser:Button2Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+end)
+
+-- Karakter yeniden doğduğunda referansları güncelle
+local function updateCharacter()
+    character = player.Character or player.CharacterAdded:Wait()
+    humanoid = character:WaitForChild("Humanoid")
+    rootPart = character:WaitForChild("HumanoidRootPart")
+end
+player.CharacterAdded:Connect(updateCharacter)
+
+-- Menü Toggle Butonu (Mobil için ekstra)
+local menuOpen = true
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 60, 0, 60)
+toggleButton.Position = UDim2.new(0, 10, 0.5, -30)
+toggleButton.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.Text = "≡"
+toggleButton.Font = Enum.Font.SourceSansBold
+toggleButton.TextSize = 30
+toggleButton.Parent = game:GetService("CoreGui")
+toggleButton.Draggable = true
+
+toggleButton.MouseButton1Click:Connect(function()
+    menuOpen = not menuOpen
+    if menuOpen then
+        Window:Toggle(true)
+        toggleButton.Text = "≡"
+    else
+        Window:Toggle(false)
+        toggleButton.Text = "X"
+    end
+end)
+
+-- Ana Sekmeler
+local FarmTab = Window:MakeTab({
+    Name = "Farm",
+    Icon = "rbxassetid://4483345998",
+    PremiumOnly = false
+})
+
+local CombatTab = Window:MakeTab({
+    Name = "Combat & Hitbox",
+    Icon = "rbxassetid://4483345998",
+    PremiumOnly = false
+})
+
+local MovementTab = Window:MakeTab({
+    Name = "Movement",
+    Icon = "rbxassetid://4483345998",
+    PremiumOnly = false
+})
+
+---------------------------------------------------------------------
+-- FARM SEKMESI
+---------------------------------------------------------------------
+local eggFarmActive = false
+local selectedEgg = "Royal Egg" -- Varsayılan yumurta
+
+FarmTab:AddDropdown({
+    Name = "Yumurta Seç",
+    Default = "Royal Egg",
+    Options = {"Royal Egg", "Cracked Egg", "Pet Egg"},
+    Callback = function(value)
+        selectedEgg = value
+    end
+})
+
+FarmTab:AddToggle({
+    Name = "Auto Egg Farm (Satın Al & Çatlat)",
+    Default = false,
+    Callback = function(value)
+        eggFarmActive = value
+        if eggFarmActive then
+            task.spawn(function()
+                while eggFarmActive and task.wait(0.2) do
+                    pcall(function()
+                        -- Güncel para kontrolü
+                        local moneyLabel = player.PlayerGui:FindFirstChild("MainGui") and 
+                                           player.PlayerGui.MainGui:FindFirstChild("Top") and 
+                                           player.PlayerGui.MainGui.Top:FindFirstChild("Money")
+                        if moneyLabel and moneyLabel.Text then
+                            local currentMoney = tonumber(moneyLabel.Text:gsub("%$", ""):gsub(",", "")) or 0
+                            
+                            -- Yumurta fiyatları (güncel değilse ayarlayın)
+                            local eggPrices = {
+                                ["Cracked Egg"] = 350,
+                                ["Pet Egg"] = 600,
+                                ["Royal Egg"] = 1450
+                            }
+                            
+                            local eggPrice = eggPrices[selectedEgg] or 1450
+                            
+                            if currentMoney >= eggPrice then
+                                -- Yumurta satın al (TouchInteract butonunu bul)
+                                local buyButton = workspace:FindFirstChild("Shop") and 
+                                                 workspace.Shop:FindFirstChild("EggDisplay") and 
+                                                 workspace.Shop.EggDisplay:FindFirstChild("TouchInteract")
+                                if buyButton then
+                                    firetouchinterest(player.Character.HumanoidRootPart, buyButton, 0)
+                                    firetouchinterest(player.Character.HumanoidRootPart, buyButton, 1)
+                                    task.wait(0.5)
+                                    
+                                    -- Yumurtayı çatlat (Envanterdeki yumurtaya tıkla)
+                                    local eggHotbar = player.PlayerGui:FindFirstChild("Hotbar") and 
+                                                      player.PlayerGui.Hotbar:FindFirstChild("Grid") and 
+                                                      player.PlayerGui.Hotbar.Grid:FindFirstChild("1")
+                                    if eggHotbar and eggHotbar:FindFirstChild("Item") then
+                                        local eggButton = eggHotbar.Item:FindFirstChild("Viewport")
+                                        if eggButton then
+                                            -- Butona tıkla
+                                            local args = {[1] = "EggHatch", [2] = {}}
+                                            game:GetService("ReplicatedStorage"):WaitForChild("Network"):WaitForChild("ClientToServerEvent"):FireServer(unpack(args))
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                    task.wait(0.5)
+                end
+            end)
+        end
+    end
+})
+
+local petFarmActive = false
+FarmTab:AddToggle({
+    Name = "Pet Farm (Büyüt & Neon Yap)",
+    Default = false,
+    Callback = function(value)
+        petFarmActive = value
+        if petFarmActive then
+            task.spawn(function()
+                while petFarmActive and task.wait(1) do
+                    pcall(function()
+                        -- Petlerin ihtiyaçlarını karşıla
+                        local petNeedFrame = player.PlayerGui:FindFirstChild("MainGui") and 
+                                             player.PlayerGui.MainGui:FindFirstChild("Needs")
+                        if petNeedFrame and petNeedFrame.Visible then
+                            local hungerBar = petNeedFrame:FindFirstChild("Hunger")
+                            local thirstBar = petNeedFrame:FindFirstChild("Thirst")
+                            
+                            if hungerBar and hungerBar.Bar.BackgroundColor3 == Color3.new(1, 0, 0) then
+                                -- Yemek ye
+                                local foodHotbar = player.PlayerGui:FindFirstChild("Hotbar") and 
+                                                  player.PlayerGui.Hotbar:FindFirstChild("Grid") and 
+                                                  player.PlayerGui.Hotbar.Grid:FindFirstChild("1")
+                                if foodHotbar and foodHotbar:FindFirstChild("Item") then
+                                    local args = {[1] = "FeedPet", [2] = {}}
+                                    game:GetService("ReplicatedStorage").Network.ClientToServerEvent:FireServer(unpack(args))
+                                end
+                            end
+                            
+                            if thirstBar and thirstBar.Bar.BackgroundColor3 == Color3.new(1, 0, 0) then
+                                -- Su iç
+                                local waterHotbar = player.PlayerGui:FindFirstChild("Hotbar") and 
+                                                   player.PlayerGui.Hotbar:FindFirstChild("Grid") and 
+                                                   player.PlayerGui.Hotbar.Grid:FindFirstChild("2")
+                                if waterHotbar and waterHotbar:FindFirstChild("Item") then
+                                    local args = {[1] = "GiveDrink", [2] = {}}
+                                    game:GetService("ReplicatedStorage").Network.ClientToServerEvent:FireServer(unpack(args))
+                                end
+                            end
+                        end
+                        
+                        -- Neon/Mega kontrolü (Full Grown kontrolü)
+                        local pets = player:FindFirstChild("Pets")
+                        if pets then
+                            for _, pet in pairs(pets:GetChildren()) do
+                                if pet:FindFirstChild("Age") and pet.Age.Value == "Full Grown" then
+                                    -- Sıradaki pete geç (Değiştir)
+                                    local args = {[1] = "SwitchPet", [2] = {pet.Name}}
+                                    game:GetService("ReplicatedStorage").Network.ClientToServerEvent:FireServer(unpack(args))
+                                    break
+                                end
+                            end
+                        end
+                    end)
+                end
+            end)
+        end
+    end
+})
+
+local releaseActive = false
+local releaseRarity = "Common"
+FarmTab:AddDropdown({
+    Name = "Release/Recycle Rarity",
+    Default = "Common",
+    Options = {"Common", "Uncommon", "Rare", "Ultra-Rare", "Legendary"},
+    Callback = function(value)
+        releaseRarity = value
+    end
+})
+
+FarmTab:AddToggle({
+    Name = "Auto Release/Recycle (Seçilen Rarity)",
+    Default = false,
+    Callback = function(value)
+        releaseActive = value
+        if releaseActive then
+            task.spawn(function()
+                while releaseActive and task.wait(2) do
+                    pcall(function()
+                        local pets = player:FindFirstChild("Pets")
+                        if pets then
+                            for _, pet in pairs(pets:GetChildren()) do
+                                if pet:FindFirstChild("Rarity") and pet.Rarity.Value == releaseRarity then
+                                    -- Pet'i release et
+                                    local args = {[1] = "ReleasePet", [2] = {pet.Name}}
+                                    game:GetService("ReplicatedStorage").Network.ClientToServerEvent:FireServer(unpack(args))
+                                    task.wait(0.3)
+                                end
+                            end
+                        end
+                    end)
+                end
+            end)
+        end
+    end
+})
+
+---------------------------------------------------------------------
+-- COMBAT & HITBOX SEKMESI
+---------------------------------------------------------------------
+local killAuraActive = false
+CombatTab:AddToggle({
+    Name = "Kill Aura (Auto Shoot)",
+    Default = false,
+    Callback = function(value)
+        killAuraActive = value
+        if killAuraActive then
+            task.spawn(function()
+                while killAuraActive and task.wait(0.1) do
+                    pcall(function()
+                        local character = player.Character
+                        if not character then return end
+                        
+                        -- Hedefleri tara (NPC'ler ve oyuncular)
+                        for _, target in pairs(workspace:GetChildren()) do
+                            if target:IsA("Model") and target ~= character then
+                                local targetHumanoid = target:FindFirstChild("Humanoid")
+                                local targetRoot = target:FindFirstChild("HumanoidRootPart")
+                                
+                                if targetHumanoid and targetHumanoid.Health > 0 and targetRoot then
+                                    local distance = (rootPart.Position - targetRoot.Position).Magnitude
+                                    
+                                    -- Menzil kontrolü (30 birim)
+                                    if distance < 30 then
+                                        -- Silahı bul ve ateş et
+                                        local tool = player.Character:FindFirstChildOfClass("Tool")
+                                        if tool and tool:FindFirstChild("RemoteFunction") then
+                                            local args = {
+                                                [1] = "Shoot",
+                                                [2] = {target = target, hitPosition = targetRoot.Position}
+                                            }
+                                            tool.RemoteFunction:InvokeServer(unpack(args))
+                                        elseif tool and tool:FindFirstChild("Activate") then
+                                            tool:Activate()
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                end
+            end)
+        end
+    end
+})
+
+-- Hitbox Expander (Görsel)
+local hitboxSize = 0
+local hitboxConnection
+CombatTab:AddSlider({
+    Name = "Hitbox Boyutu (0-20)",
+    Min = 0,
+    Max = 20,
+    Default = 0,
+    Color = Color3.fromRGB(255,255,255),
+    Increment = 1,
+    ValueName = "Boyut",
+    Callback = function(value)
+        hitboxSize = value
+        if hitboxConnection then hitboxConnection:Disconnect() end
+        
+        if hitboxSize > 0 then
+            hitboxConnection = RunService.RenderStepped:Connect(function()
+                pcall(function()
+                    for _, v in pairs(workspace:GetChildren()) do
+                        if v:IsA("Model") and v:FindFirstChild("Humanoid") then
+                            local root = v:FindFirstChild("HumanoidRootPart")
+                            if root then
+                                root.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
+                                root.Transparency = 0.5
+                                root.Material = Enum.Material.Neon
+                                root.BrickColor = BrickColor.new("Bright red")
+                                
+                                -- Diğer parçaları da genişlet
+                                for _, part in pairs(v:GetChildren()) do
+                                    if part:IsA("BasePart") and part ~= root then
+                                        part.Size = Vector3.new(hitboxSize/2, hitboxSize/2, hitboxSize/2)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end)
+            end)
+        end
+    end
+})
+
+---------------------------------------------------------------------
+-- MOVEMENT SEKMESI
+---------------------------------------------------------------------
+-- WalkSpeed Slider
+MovementTab:AddSlider({
+    Name = "WalkSpeed (Hız)",
+    Min = 16,
+    Max = 120,
+    Default = 16,
+    Color = Color3.fromRGB(255,255,255),
+    Increment = 1,
+    ValueName = "Hız",
+    Callback = function(value)
+        pcall(function()
+            humanoid.WalkSpeed = value
+        end)
+    end
+})
+
+-- Işınlanma Menüsü
+local tpLocations = {
+    {"Pet Shop", Vector3.new(120, 20, 230)},
+    {"Nursery", Vector3.new(90, 20, 180)},
+    {"School", Vector3.new(150, 20, 280)},
+    {"Hospital", Vector3.new(70, 20, 320)},
+    {"Pool", Vector3.new(200, 20, 260)},
+    {"Sky Castle", Vector3.new(300, 200, 300)}
+}
+
+MovementTab:AddDropdown({
+    Name = "Işınlanma Noktaları",
+    Default = "Pet Shop",
+    Options = {"Pet Shop", "Nursery", "School", "Hospital", "Pool", "Sky Castle"},
+    Callback = function(value)
+        for _, loc in pairs(tpLocations) do
+            if loc[1] == value then
+                pcall(function()
+                    rootPart.CFrame = CFrame.new(loc[2])
+                    OrionLib:MakeNotification({
+                        Name = "Işınlanma Başarılı!",
+                        Content = value .. " konumuna ışınlandınız.",
+                        Image = "rbxassetid://4483345998",
+                        Time = 2
+                    })
+                end)
+                break
+            end
+        end
+    end
+})
+
+-- Hızlı TP butonları
+MovementTab:AddButton({
+    Name = "Pet Shop'a Işınlan",
+    Callback = function()
+        pcall(function()
+            rootPart.CFrame = CFrame.new(120, 20, 230)
+        end)
+    end
+})
+
+MovementTab:AddButton({
+    Name = "Nursery'e Işınlan",
+    Callback = function()
+        pcall(function()
+            rootPart.CFrame = CFrame.new(90, 20, 180)
+        end)
+    end
+})
+
+MovementTab:AddButton({
+    Name = "Okula Işınlan",
+    Callback = function()
+        pcall(function()
+            rootPart.CFrame = CFrame.new(150, 20, 280)
+        end)
+    end
+})
+
+-- Menüyü başlat
+OrionLib:Init()
+
+-- Script bitti bildirimi
+OrionLib:MakeNotification({
+    Name = "Script Yüklendi!",
+    Content = "Delta Executor Mobile için Adopt Me scripti hazır.",
+    Image = "rbxassetid://4483345998",
+    Time = 3
+})
+
+-- Ekranın solundaki butonu göster
+toggleButton.Visible = true
